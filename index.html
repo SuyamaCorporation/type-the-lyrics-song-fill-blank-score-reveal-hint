@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>歌詞タイピング（ブランク補充）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  .blank-input {
+    display: inline-block;
+    min-width: 80px;
+    border-bottom: 2px solid #f97316;
+    background: #fff7ed;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 1rem;
+    text-align: center;
+    outline: none;
+    transition: all 0.2s;
+  }
+  .blank-input:focus { border-color: #ea580c; background: #fff; box-shadow: 0 0 0 2px #fed7aa; }
+  .blank-input.correct { border-color: #22c55e; background: #f0fdf4; color: #16a34a; font-weight: bold; }
+  .blank-input.wrong { border-color: #ef4444; background: #fef2f2; animation: shake 0.3s ease; }
+  .blank-input.revealed { border-color: #a855f7; background: #faf5ff; color: #7e22ce; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+  .lyric-line { line-height: 2.2; font-size: 1.05rem; }
+  .score-bar { transition: width 0.5s ease; }
+  .fade-in { animation: fadeIn 0.5s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+</style>
+</head>
+<body class="bg-gradient-to-br from-purple-50 to-pink-50 min-h-screen">
+<div class="max-w-lg mx-auto p-4">
+  <header class="text-center py-6">
+    <h1 class="text-3xl font-bold text-purple-700">🎵 歌詞タイピング</h1>
+    <p class="text-gray-500 text-sm mt-1">空白を埋めてスコアを競おう！</p>
+  </header>
+
+  <!-- Song Select Screen -->
+  <div id="selectScreen">
+    <h2 class="text-lg font-bold text-gray-700 mb-3">🎼 曲を選んでください</h2>
+    <div id="songList" class="space-y-3"></div>
+  </div>
+
+  <!-- Game Screen -->
+  <div id="gameScreen" class="hidden">
+    <!-- Header Info -->
+    <div class="bg-white rounded-2xl shadow p-4 mb-4">
+      <div class="flex justify-between items-center">
+        <div>
+          <h2 id="songTitle" class="font-bold text-lg text-purple-700"></h2>
+          <p id="songArtist" class="text-sm text-gray-500"></p>
+        </div>
+        <button onclick="backToSelect()" class="text-sm text-gray-400 hover:text-gray-600">← 曲選択</button>
+      </div>
+      <div class="flex justify-between mt-3 text-sm">
+        <div class="text-center">
+          <div id="timerDisplay" class="font-bold text-2xl text-orange-500">120</div>
+          <div class="text-xs text-gray-400">⏱️ 秒</div>
+        </div>
+        <div class="text-center">
+          <div id="blankProgress" class="font-bold text-2xl text-blue-500">0/0</div>
+          <div class="text-xs text-gray-400">📝 ブランク</div>
+        </div>
+        <div class="text-center">
+          <div id="hintCount" class="font-bold text-2xl text-purple-500">3</div>
+          <div class="text-xs text-gray-400">💡 ヒント</div>
+        </div>
+        <div class="text-center">
+          <div id="typoCount" class="font-bold text-2xl text-red-400">0</div>
+          <div class="text-xs text-gray-400">❌ タイポ</div>
+        </div>
+      </div>
+      <!-- Timer Bar -->
+      <div class="mt-3 bg-gray-200 rounded-full h-2 overflow-hidden">
+        <div id="timerBar" class="h-2 bg-gradient-to-r from-green-400 to-orange-400 score-bar rounded-full" style="width:100%"></div>
+      </div>
+    </div>
+
+    <!-- Hint Button -->
+    <div class="flex justify-end mb-3">
+      <button onclick="useHint()" id="hintBtn" class="bg-purple-100 hover:bg-purple-200 text-purple-700 font-bold px-4 py-2 rounded-xl text-sm transition-colors">
+        💡 ヒント（残り<span id="hintRemain">3</span>回）
+      </button>
+    </div>
+
+    <!-- Lyrics Area -->
+    <div class="bg-white rounded-2xl shadow p-5 mb-4">
+      <div id="lyricsArea" class="lyric-line text-gray-700"></div>
+    </div>
+
+    <!-- Instructions -->
+    <p class="text-center text-xs text-gray-400">Enter または Tab で次のブランクへ移動</p>
+  </div>
+
+  <!-- Result Screen -->
+  <div id="resultScreen" class="hidden fade-in">
+    <div class="bg-white rounded-3xl shadow-lg p-6 text-center">
+      <div class="text-6xl mb-4" id="resultEmoji">🎉</div>
+      <h2 class="text-2xl font-bold text-purple-700 mb-2" id="resultTitle">ゲームクリア！</h2>
+      <p id="resultSongName" class="text-gray-500 mb-4"></p>
+
+      <div class="grid grid-cols-2 gap-4 mb-6">
+        <div class="bg-purple-50 rounded-2xl p-4">
+          <div class="text-3xl font-bold text-purple-600" id="resultScore">0%</div>
+          <div class="text-sm text-gray-500">正解率</div>
+        </div>
+        <div class="bg-orange-50 rounded-2xl p-4">
+          <div class="text-3xl font-bold text-orange-500" id="resultTime">0秒</div>
+          <div class="text-sm text-gray-500">クリアタイム</div>
+        </div>
+        <div class="bg-red-50 rounded-2xl p-4">
+          <div class="text-3xl font-bold text-red-400" id="resultTypos">0</div>
+          <div class="text-sm text-gray-500">タイポ数</div>
+        </div>
+        <div class="bg-blue-50 rounded-2xl p-4">
+          <div class="text-3xl font-bold text-blue-500" id="resultHints">0</div>
+          <div class="text-sm text-gray-500">ヒント使用</div>
+        </div>
+      </div>
+
+      <div class="bg-yellow-50 rounded-2xl p-3 mb-4" id="highScoreNote"></div>
+
+      <div class="flex gap-3">
+        <button onclick="retryGame()" class="flex-1 bg-purple-500 hover:bg-purple-600 text-white font-bold py-3 rounded-2xl transition-colors">
+          🔄 もう一度
+        </button>
+        <button onclick="backToSelect()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-2xl transition-colors">
+          🎵 曲選択
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Songs: public domain / well-known phrases only (2-3 fragments each, rest is dummy filler)
+const SONGS = [
+  {
+    id: 'frere_jacques',
+    title: 'Frère Jacques',
+    artist: 'フランス伝承民謡（パブリックドメイン）',
+    difficulty: '初級',
+    lines: [
+      { text: 'Frère [Jacques], Frère [Jacques],', blanks: ['Jacques', 'Jacques'] },
+      { text: '[Dormez] vous? [Dormez] vous?', blanks: ['Dormez', 'Dormez'] },
+      { text: 'Sonnez les [matines]! Sonnez les [matines]!', blanks: ['matines', 'matines'] },
+      { text: 'Din, din, [don]! Din, din, [don]!', blanks: ['don', 'don'] },
+    ]
+  },
+  {
+    id: 'twinkle',
+    title: 'Twinkle Twinkle Little Star',
+    artist: 'ジェーン・テイラー作詞（1806年・パブリックドメイン）',
+    difficulty: '初級',
+    lines: [
+      { text: 'Twinkle, twinkle, little [star],', blanks: ['star'] },
+      { text: 'How I [wonder] what you are!', blanks: ['wonder'] },
+      { text: 'Up [above] the world so [high],', blanks: ['above', 'high'] },
+      { text: 'Like a [diamond] in the sky.', blanks: ['diamond'] },
+    ]
+  },
+  {
+    id: 'mary_lamb',
+    title: 'Mary Had a Little Lamb',
+    artist: 'サラ・ヘイル作詞（1830年・パブリックドメイン）',
+    difficulty: '初級',
+    lines: [
+      { text: 'Mary had a little [lamb],', blanks: ['lamb'] },
+      { text: 'Its [fleece] was white as [snow],', blanks: ['fleece', 'snow'] },
+      { text: 'And everywhere that [Mary] went,', blanks: ['Mary'] },
+      { text: 'The [lamb] was sure to go.', blanks: ['lamb'] },
+    ]
+  },
+  {
+    id: 'oh_susanna',
+    title: 'Oh! Susanna',
+    artist: 'スティーブン・フォスター作曲（1848年・パブリックドメイン）',
+    difficulty: '中級',
+    lines: [
+      { text: 'I come from [Alabama] with my banjo on my [knee],', blanks: ['Alabama', 'knee'] },
+      { text: 'I am going to [Louisiana] my true love for to see.', blanks: ['Louisiana'] },
+      { text: 'Oh! [Susanna], Oh don\'t you [cry] for me,', blanks: ['Susanna', 'cry'] },
+      { text: 'For I come from Alabama with my [banjo] on my knee.', blanks: ['banjo'] },
+    ]
+  },
+  {
+    id: 'clementine',
+    title: 'Oh My Darling Clementine',
+    artist: 'パーシー・モントロス作詞（1884年・パブリックドメイン）',
+    difficulty: '中級',
+    lines: [
+      { text: 'In a [cavern], in a [canyon],', blanks: ['cavern', 'canyon'] },
+      { text: 'Excavating for a [mine],', blanks: ['mine'] },
+      { text: 'Dwelt a [miner] forty-niner,', blanks: ['miner'] },
+      { text: 'And his daughter [Clementine].', blanks: ['Clementine'] },
+    ]
+  },
+  {
+    id: 'london_bridge',
+    title: 'London Bridge Is Falling Down',
+    artist: 'イギリス伝承童謡（パブリックドメイン）',
+    difficulty: '初級',
+    lines: [
+      { text: 'London [Bridge] is falling [down],', blanks: ['Bridge', 'down'] },
+      { text: 'Falling down, [falling] down,', blanks: ['falling'] },
+      { text: 'London Bridge is [falling] down,', blanks: ['falling'] },
+      { text: 'My [fair] lady.', blanks: ['fair'] },
+    ]
+  },
+  {
+    id: 'scarborough',
+    title: 'Scarborough Fair',
+    artist: 'イギリス伝承民謡（16世紀・パブリックドメイン）',
+    difficulty: '中級',
+    lines: [
+      { text: 'Are you going to [Scarborough] Fair?', blanks: ['Scarborough'] },
+      { text: '[Parsley], sage, [rosemary] and thyme.', blanks: ['Parsley', 'rosemary'] },
+      { text: 'Remember me to one who lives [there],', blanks: ['there'] },
+      { text: 'She once was a true love of [mine].', blanks: ['mine'] },
+    ]
+  },
+  {
+    id: 'greensleeves',
+    title: 'Greensleeves',
+    artist: 'イギリス伝承民謡（16世紀・パブリックドメイン）',
+    difficulty: '上級',
+    lines: [
+      { text: 'Alas, my [love], you do me [wrong],', blanks: ['love', 'wrong'] },
+      { text: 'To cast me off [discourteously].', blanks: ['discourteously'] },
+      { text: 'For I have [loved] you so long,', blanks: ['loved'] },
+      { text: 'Delighting in your [company].', blanks: ['company'] },
+    ]
+  },
+  {
+    id: 'barbara_allen',
+    title: 'Barbara Allen',
+    artist: 'スコットランド民謡（17世紀・パブリックドメイン）',
+    difficulty: '上級',
+    lines: [
+      { text: 'In [Scarlet] Town where I was born,', blanks: ['Scarlet'] },
+      { text: 'There was a fair maid [dwelling],', blanks: ['dwelling'] },
+      { text: 'Made many a youth cry well-a-day,', blanks: [] },
+      { text: 'Her name was [Barbara] Allen.', blanks: ['Barbara'] },
+    ]
+  },
+  {
+    id: 'swing_low',
+    title: 'Swing Low, Sweet Chariot',
+    artist: '伝承霊歌（19世紀・パブリックドメイン）',
+    difficulty: '中級',
+    lines: [
+      { text: '[Swing] low, sweet [chariot],', blanks: ['Swing', 'chariot'] },
+      { text: 'Coming for to carry me [home].', blanks: ['home'] },
+      { text: 'Swing low, sweet chariot,', blanks: [] },
+      { text: 'Coming for to carry me [home].', blanks: ['home'] },
+    ]
+  },
+];
+
+let currentSong = null;
+let blanks = []; // {el, answer, hintShown, answered}
+let currentBlankIdx = 0;
+let timerLeft = 120;
+let timerInterval = null;
+let typos = 0;
+let hintsUsed = 0;
+let hintsRemaining = 3;
+let startTime = 0;
+let gameActive = false;
+
+function init() {
+  renderSongList();
+}
+
+function renderSongList() {
+  const list = document.getElementById('songList');
+  list.innerHTML = '';
+  SONGS.forEach((song, i) => {
+    const hs = getHighScore(song.id);
+    const div = document.createElement('div');
+    div.className = 'bg-white rounded-2xl shadow p-4 cursor-pointer hover:shadow-md transition-shadow flex justify-between items-center';
+    div.setAttribute('role', 'button');
+    div.setAttribute('tabindex', '0');
+    div.setAttribute('aria-label', song.title + 'を選択');
+    const left = document.createElement('div');
+    const title = document.createElement('div');
+    title.className = 'font-bold text-gray-800';
+    title.textContent = song.title;
+    const artist = document.createElement('div');
+    artist.className = 'text-xs text-gray-500';
+    artist.textContent = song.artist;
+    const diff = document.createElement('span');
+    diff.className = 'text-xs px-2 py-0.5 rounded-full ' + {
+      '初級':'bg-green-100 text-green-700',
+      '中級':'bg-yellow-100 text-yellow-700',
+      '上級':'bg-red-100 text-red-700'
+    }[song.difficulty];
+    diff.textContent = song.difficulty;
+    left.appendChild(title);
+    left.appendChild(artist);
+    left.appendChild(diff);
+    const right = document.createElement('div');
+    right.className = 'text-right text-sm';
+    if (hs) {
+      const score = document.createElement('div');
+      score.className = 'font-bold text-purple-500';
+      score.textContent = hs.score + '%';
+      const label = document.createElement('div');
+      label.className = 'text-xs text-gray-400';
+      label.textContent = 'ハイスコア';
+      right.appendChild(score);
+      right.appendChild(label);
+    }
+    div.appendChild(left);
+    div.appendChild(right);
+    div.onclick = () => startGame(i);
+    div.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') startGame(i); };
+    list.appendChild(div);
+  });
+}
+
+function startGame(idx) {
+  currentSong = SONGS[idx];
+  typos = 0;
+  hintsUsed = 0;
+  hintsRemaining = 3;
+  timerLeft = 120;
+  blanks = [];
+  currentBlankIdx = 0;
+  gameActive = true;
+  startTime = Date.now();
+
+  document.getElementById('selectScreen').classList.add('hidden');
+  document.getElementById('resultScreen').classList.add('hidden');
+  document.getElementById('gameScreen').classList.remove('hidden');
+  document.getElementById('songTitle').textContent = currentSong.title;
+  document.getElementById('songArtist').textContent = currentSong.artist;
+  document.getElementById('hintRemain').textContent = hintsRemaining;
+  document.getElementById('hintCount').textContent = hintsRemaining;
+  document.getElementById('typoCount').textContent = 0;
+
+  renderLyrics();
+  updateBlankProgress();
+  startTimer();
+  if (blanks.length > 0) blanks[0].el.focus();
+}
+
+function renderLyrics() {
+  const area = document.getElementById('lyricsArea');
+  area.innerHTML = '';
+  blanks = [];
+  let blankId = 0;
+
+  currentSong.lines.forEach(line => {
+    const p = document.createElement('p');
+    p.className = 'mb-1';
+    // Parse line.text: replace [word] with input
+    const parts = line.text.split(/\[([^\]]+)\]/);
+    let blankIdx = 0;
+    parts.forEach((part, pi) => {
+      if (pi % 2 === 0) {
+        // text
+        p.appendChild(document.createTextNode(part));
+      } else {
+        // blank
+        const answer = line.blanks[blankIdx] || part;
+        blankIdx++;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.className = 'blank-input';
+        inp.style.width = Math.max(60, answer.length * 14) + 'px';
+        inp.setAttribute('autocomplete', 'off');
+        inp.setAttribute('autocorrect', 'off');
+        inp.setAttribute('autocapitalize', 'off');
+        inp.setAttribute('spellcheck', 'false');
+        inp.setAttribute('aria-label', '空白' + (blankId + 1));
+        const bid = blankId;
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === 'Tab') {
+            e.preventDefault();
+            submitBlank(bid);
+          }
+        });
+        inp.addEventListener('blur', () => {
+          if (gameActive && inp.value && !blanks[bid].answered) {
+            submitBlank(bid);
+          }
+        });
+        blanks.push({ el: inp, answer: answer, answered: false, hintShown: false });
+        p.appendChild(inp);
+        blankId++;
+      }
+    });
+    area.appendChild(p);
+  });
+
+  updateBlankProgress();
+}
+
+function submitBlank(bid) {
+  if (!gameActive) return;
+  const b = blanks[bid];
+  if (b.answered) return;
+  const val = b.el.value.trim();
+  if (!val) return;
+
+  if (val.toLowerCase() === b.answer.toLowerCase()) {
+    b.answered = true;
+    b.el.value = b.answer;
+    b.el.classList.add('correct');
+    b.el.disabled = true;
+    updateBlankProgress();
+    checkAllDone();
+  } else {
+    typos++;
+    document.getElementById('typoCount').textContent = typos;
+    b.el.classList.add('wrong');
+    b.el.classList.remove('wrong');
+    void b.el.offsetWidth;
+    b.el.classList.add('wrong');
+    setTimeout(() => b.el.classList.remove('wrong'), 300);
+  }
+  // move focus to next unanswered
+  for (let i = bid + 1; i < blanks.length; i++) {
+    if (!blanks[i].answered) { blanks[i].el.focus(); return; }
+  }
+  for (let i = 0; i < bid; i++) {
+    if (!blanks[i].answered) { blanks[i].el.focus(); return; }
+  }
+}
+
+function useHint() {
+  if (hintsRemaining <= 0 || !gameActive) return;
+  // hint for current focused blank or first unanswered
+  let target = null;
+  for (let i = 0; i < blanks.length; i++) {
+    if (!blanks[i].answered) { target = blanks[i]; break; }
+  }
+  if (!target) return;
+  hintsRemaining--;
+  hintsUsed++;
+  document.getElementById('hintRemain').textContent = hintsRemaining;
+  document.getElementById('hintCount').textContent = hintsRemaining;
+  if (hintsRemaining === 0) document.getElementById('hintBtn').disabled = true;
+  target.el.placeholder = target.answer[0] + '...';
+  target.el.classList.add('revealed');
+  setTimeout(() => { if (!target.answered) target.el.classList.remove('revealed'); }, 2000);
+}
+
+function updateBlankProgress() {
+  const answered = blanks.filter(b => b.answered).length;
+  document.getElementById('blankProgress').textContent = answered + '/' + blanks.length;
+}
+
+function checkAllDone() {
+  const answered = blanks.filter(b => b.answered).length;
+  if (answered === blanks.length && blanks.length > 0) {
+    endGame(true);
+  }
+}
+
+function startTimer() {
+  clearInterval(timerInterval);
+  updateTimerUI();
+  timerInterval = setInterval(() => {
+    timerLeft--;
+    updateTimerUI();
+    if (timerLeft <= 0) {
+      clearInterval(timerInterval);
+      endGame(false);
+    }
+  }, 1000);
+}
+
+function updateTimerUI() {
+  document.getElementById('timerDisplay').textContent = timerLeft;
+  const pct = timerLeft / 120 * 100;
+  document.getElementById('timerBar').style.width = pct + '%';
+  const col = timerLeft > 60 ? 'from-green-400 to-blue-400' : timerLeft > 30 ? 'from-yellow-400 to-orange-400' : 'from-red-400 to-red-600';
+  document.getElementById('timerBar').className = 'h-2 score-bar rounded-full bg-gradient-to-r ' + col;
+}
+
+function endGame(completed) {
+  clearInterval(timerInterval);
+  gameActive = false;
+  const elapsed = Math.round((Date.now() - startTime) / 1000);
+  const answered = blanks.filter(b => b.answered).length;
+  const total = blanks.length;
+  const score = total > 0 ? Math.round(answered / total * 100) : 0;
+  const timeUsed = completed ? elapsed : 120 - timerLeft + elapsed;
+
+  // Reveal unanswered
+  blanks.forEach(b => {
+    if (!b.answered) {
+      b.el.value = b.answer;
+      b.el.classList.add('revealed');
+      b.el.disabled = true;
+    }
+  });
+
+  // High score
+  const hs = getHighScore(currentSong.id);
+  const isNewHS = !hs || score > hs.score || (score === hs.score && elapsed < hs.time);
+  if (isNewHS) saveHighScore(currentSong.id, score, elapsed, hintsUsed);
+
+  // Show result
+  setTimeout(() => {
+    document.getElementById('gameScreen').classList.add('hidden');
+    document.getElementById('resultScreen').classList.remove('hidden');
+    document.getElementById('resultEmoji').textContent = score >= 90 ? '🏆' : score >= 70 ? '🎉' : score >= 50 ? '😊' : '😅';
+    document.getElementById('resultTitle').textContent = completed ? 'ゲームクリア！' : '時間切れ...';
+    document.getElementById('resultSongName').textContent = currentSong.title;
+    document.getElementById('resultScore').textContent = score + '%';
+    document.getElementById('resultTime').textContent = elapsed + '秒';
+    document.getElementById('resultTypos').textContent = typos;
+    document.getElementById('resultHints').textContent = hintsUsed;
+    document.getElementById('highScoreNote').textContent = isNewHS ? '🌟 新しいハイスコア達成！' : (hs ? '現在のハイスコア: ' + hs.score + '% / ' + hs.time + '秒' : '');
+  }, 500);
+}
+
+function getHighScore(songId) {
+  try { return JSON.parse(localStorage.getItem('lyrics_hs_' + songId)); } catch { return null; }
+}
+
+function saveHighScore(songId, score, time, hints) {
+  localStorage.setItem('lyrics_hs_' + songId, JSON.stringify({ score, time, hints }));
+}
+
+function backToSelect() {
+  clearInterval(timerInterval);
+  gameActive = false;
+  document.getElementById('gameScreen').classList.add('hidden');
+  document.getElementById('resultScreen').classList.add('hidden');
+  document.getElementById('selectScreen').classList.remove('hidden');
+  renderSongList();
+}
+
+function retryGame() {
+  if (!currentSong) { backToSelect(); return; }
+  const idx = SONGS.indexOf(currentSong);
+  startGame(idx);
+}
+
+init();
+</script>
+</body>
+</html>
